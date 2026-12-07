@@ -1,4 +1,4 @@
-# ESP32 Liquid Balls
+# ESP32 Ball Pit
 
 A small box of liquid behind the screen of an M5StickC Plus: 640 particles in a real 3D volume that pour, splash and spread as you tilt, turn or lay the device down.
 
@@ -109,17 +109,17 @@ Verified toolchain: **Arduino-ESP32 4.0.0**, **M5Unified 0.3.1** and **M5GFX 0.3
 3. In Boards Manager, install **esp32 by Espressif Systems**, version **4.0.0**.
 4. In Library Manager, install **M5Unified 0.3.1** and **M5GFX 0.3.1**. These are the versions used for verification; earlier versions have not been checked.
 5. Select **Tools → Board → esp32 → M5StickCPlus**, then select its serial port.
-6. Open [`LiquidBalls/LiquidBalls.ino`](LiquidBalls/LiquidBalls.ino) and upload it.
+6. Open [`BallPit/BallPit.ino`](BallPit/BallPit.ino) and upload it.
 
 For Arduino CLI, from the repository root:
 
 ```powershell
-arduino-cli compile --fqbn esp32:esp32:m5stack_stickc_plus LiquidBalls
+arduino-cli compile --fqbn esp32:esp32:m5stack_stickc_plus BallPit
 ```
 
 ## Configuration and performance
 
-Edit [`LiquidBalls/Config.h`](LiquidBalls/Config.h).
+Edit [`BallPit/Config.h`](BallPit/Config.h).
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ Edit [`LiquidBalls/Config.h`](LiquidBalls/Config.h).
 | `ImuXSign`, `ImuYSign`, `ImuZSign` | −1 / +1 / +1 | Accelerometer mapping; flip one if the liquid moves the wrong way |
 | `ShowStats` | false | Show particle count and measured frame rate |
 
-Palette colors live at the top of [`LiquidBalls/LiquidView.cpp`](LiquidBalls/LiquidView.cpp).
+Palette colors live at the top of [`BallPit/LiquidView.cpp`](BallPit/LiquidView.cpp).
 
 Memory is fixed: about 57 KiB for the solver, 16 KiB for the renderer tables and the 64,800-byte framebuffer. No PSRAM is needed. The solver supports screens up to 400 pixels per axis.
 
@@ -173,8 +173,8 @@ They cover a minute of shaking in 3D, gravity reversal, gravity into the screen,
 ## Project structure
 
 ```text
-LiquidBalls/          Arduino sketch
-  LiquidBalls.ino     setup/loop: IMU, buttons, frame pacing
+BallPit/              Arduino sketch
+  BallPit.ino         setup/loop: IMU, buttons, frame pacing
   Config.h            tunable settings
   Liquid.h/.cpp       3D particle solver
   LiquidView.h/.cpp   renderer: perspective, color tables, palettes, captions

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Luis Llamas. SPDX-License-Identifier: AGPL-3.0-or-later
-// Liquid Balls: a 3D particle liquid behind the screen of an M5StickC Plus.
+// Ball Pit: a 3D particle liquid behind the screen of an M5StickC Plus.
 // Tilt it to pour, lay it flat to spread the liquid over the back wall.
 #include <M5Unified.h>
 #include "Config.h"
@@ -29,7 +29,7 @@ void setup() {
         return;
     }
     liquid.begin(canvas.width(), canvas.height());
-    view.showLabel("LIQUID BALLS", 1.8f);
+    view.showLabel("BALL PIT", 1.8f);
     lastFrame = micros();
 }
 

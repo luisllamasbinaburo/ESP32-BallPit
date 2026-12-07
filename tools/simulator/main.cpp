@@ -8,7 +8,7 @@
 #endif
 #include "Arduino.h"
 #include "M5Unified.h"
-#include "../../LiquidBalls/LiquidBalls.ino"
+#include "../../BallPit/BallPit.ino"
 #include "GifWriter.h"
 #include "PngWriter.h"
 #include "Palette.h"
@@ -218,11 +218,11 @@ int interactive(bool smokeTest = false) {
     HINSTANCE instance = GetModuleHandle(nullptr);
     WNDCLASSW cls{};
     cls.lpfnWndProc = windowProc; cls.hInstance = instance;
-    cls.lpszClassName = L"LiquidBallsSimulator"; cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    cls.lpszClassName = L"BallPitSimulator"; cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
     if (!RegisterClassW(&cls)) return 1;
     RECT rect{0, 0, ImageW * 3, ImageH * 3};
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND window = CreateWindowW(cls.lpszClassName, L"Liquid Balls | drag / arrows: tilt | F: lay flat | Space: color | R: reset",
+    HWND window = CreateWindowW(cls.lpszClassName, L"Ball Pit | drag / arrows: tilt | F: lay flat | Space: color | R: reset",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top,
         nullptr, nullptr, instance, nullptr);
     if (!window) return 1;

@@ -1,6 +1,6 @@
-# Liquid Balls PC simulator
+# Ball Pit PC simulator
 
-Runs the actual `LiquidBalls.ino`, `Liquid.cpp` and `LiquidView.cpp`. A small fake Arduino/M5Unified layer provides the framebuffer (with the same big-endian RGB565 byte order as an M5GFX sprite), accelerometer, buttons and deterministic time. No ESP32 or display is needed.
+Runs the actual `BallPit.ino`, `Liquid.cpp` and `LiquidView.cpp`. A small fake Arduino/M5Unified layer provides the framebuffer (with the same big-endian RGB565 byte order as an M5GFX sprite), accelerometer, buttons and deterministic time. No ESP32 or display is needed.
 
 ## Interactive mode (Windows)
 
