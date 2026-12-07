@@ -10,7 +10,7 @@ From the repository root, with CMake and Visual Studio 2022 C++ tools installed:
 .\Simulate.ps1
 ```
 
-Drag the mouse while holding the left button to point gravity toward the cursor. Arrow keys also tilt the screen. Space or A changes the palette; R or B drops the liquid again; Escape closes the window. Resizing the window scales the view; physics stays at 135 × 240.
+Drag the mouse while holding the left button to point gravity toward the cursor. Arrow keys also tilt the screen, and holding F lays the device flat (gravity into the screen). Space or A changes the palette; R or B drops the liquid again; Escape closes the window. Resizing the window scales the view; physics stays at 135 × 240.
 
 ## Build and record
 
@@ -27,9 +27,9 @@ The recording mode also builds on Linux/macOS with a C++17 compiler. Run `tools/
 
 | File | Content |
 | --- | --- |
-| `docs/images/demo.gif` | Eight seconds: title and drop, slosh, turning over, three palette changes (button A lights up) and a shake |
+| `docs/images/demo.gif` | Nine seconds: title and drop, slosh, turning over, lying flat with a swirl, three palette changes (button A lights up) and a shake |
 | `docs/images/palettes.png` | One liquid state in the four palettes |
-| `docs/images/layers.png` | The renderer built up layer by layer: beads, shadows, body, background |
+| `docs/images/depth.png` | The depth cues switched on one by one: flat, perspective, depth shading, speed color and lighting |
 
 The recorder advances firmware time by 17 ms per tick and stores one frame in three (about 20 frames/s). Buttons are pressed through the fake M5Unified, exactly as on the device. PNG captures keep the full RGB565 output at 2× scale. The GIF uses a weighted median-cut palette for the shaded spheres and keeps the enclosure colors and a transparent background. The device frame is an illustration, not a photograph.
 

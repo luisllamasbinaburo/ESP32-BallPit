@@ -77,20 +77,35 @@ std::vector<uint32_t> sideBySide(const std::vector<std::vector<uint32_t>>& image
 }
 
 // ---------------------------------------------------------------- recording
-void setGravity(float angle) {
-    // angle 0: device upright; positive values roll it clockwise.
-    M5.Imu.ax = -std::sin(angle);
-    M5.Imu.ay = std::cos(angle);
-    M5.Imu.az = 0;
+// Sets the accelerometer for a device rolled by `angle` (0 = upright,
+// positive = clockwise) and tipped back by `tilt` (0 = upright, pi/2 = lying
+// face up).
+void setGravity(float angle, float tilt = 0) {
+    const float upright = std::cos(tilt);
+    M5.Imu.ax = -std::sin(angle) * upright;
+    M5.Imu.ay = std::cos(angle) * upright;
+    M5.Imu.az = std::sin(tilt);
 }
+float smooth(float t) { t = std::min(1.0f, std::max(0.0f, t)); return t * t * (3 - 2 * t); }
 // Gravity script for the demo, in seconds. All motion comes from the real
 // firmware loop; nothing is keyframed on the particles.
-float scriptedAngle(float t) {
-    if (t < 1.8f) return 0;                                                  // drop and title
-    if (t < 3.4f) return 0.95f * std::sin((t - 1.8f) * 3.9f);                // slosh
-    if (t < 5.4f) return 2.9f * std::sin(std::min(1.0f, (t - 3.4f) / 0.9f) * 1.5708f)
-                       * (t < 4.5f ? 1.0f : std::max(0.0f, 1 - (t - 4.5f) / 0.9f));   // turn over and back
-    return 0.75f * std::sin((t - 5.4f) * 4.6f) * std::max(0.25f, 1 - (t - 5.4f) / 4.0f); // shake
+void scriptedGravity(float t) {
+    if (t < 1.8f) return setGravity(0);                                       // drop and title
+    if (t < 3.4f) return setGravity(0.95f * std::sin((t - 1.8f) * 3.9f));    // slosh
+    if (t < 5.4f) {                                                           // turn over and back
+        const float turn = smooth((t - 3.4f) / 0.8f) - smooth((t - 4.5f) / 0.8f);
+        return setGravity(2.9f * turn);
+    }
+    if (t < 7.4f) {                                                           // lay it flat, swirl
+        const float lay = smooth((t - 5.4f) / 0.7f) - smooth((t - 6.8f) / 0.6f);
+        const float swirl = (t - 5.4f) * 4.5f;
+        const float wobble = 0.5f * smooth((t - 5.9f) / 0.4f);
+        M5.Imu.ax = -std::sin(swirl) * wobble * lay;
+        M5.Imu.ay = std::cos(swirl) * wobble * lay + (1 - lay);
+        M5.Imu.az = lay;
+        return;
+    }
+    setGravity(0.7f * std::sin((t - 7.4f) * 6.0f) * std::max(0.2f, 1 - (t - 7.4f) / 1.6f));   // shake
 }
 // One firmware frame of `ms` milliseconds with optional button presses.
 void tick(uint32_t ms, bool pressA = false, bool pressB = false) {
@@ -105,8 +120,8 @@ int record(const std::string& output) {
     setup();
 
     // --- demo.gif: title and drop, slosh, turn over, palette changes, shake.
-    constexpr float PressTimes[] = {3.4f, 5.4f, 6.9f};
-    constexpr int TickMs = 17, Stride = 3, Ticks = 470;
+    constexpr float PressTimes[] = {3.4f, 5.4f, 7.4f};
+    constexpr int TickMs = 17, Stride = 3, Ticks = 520;
     std::vector<std::vector<uint32_t>> frames;
     double loopMs = 0, maxMs = 0;
     uint64_t checks = 0;
@@ -116,7 +131,7 @@ int record(const std::string& output) {
         bool press = false;
         for (float when : PressTimes) press |= t <= when && when < t + TickMs / 1000.0f;
         if (press) litA = 12;
-        setGravity(scriptedAngle(t));
+        scriptedGravity(t);
         const auto before = std::chrono::steady_clock::now();
         tick(TickMs, press);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count();
@@ -143,10 +158,10 @@ int record(const std::string& output) {
     while (view.palette() != 0) view.nextPalette();
     liquid.reset();
     setGravity(0); settle(150);
-    setGravity(0.9f); settle(26);
+    setGravity(1.1f); settle(16);
     std::vector<std::vector<uint32_t>> shots;
     for (int p = 0; p < LiquidView::Palettes; ++p) {
-        view.draw(canvas, liquid, 5.0f, smoothX, smoothY);   // long step: finish sweep, hide label
+        view.draw(canvas, liquid, 5.0f);   // long step: finish sweep, hide label
         canvas.pushSprite(0, 0);
         shots.push_back(compose());
         view.nextPalette();
@@ -155,24 +170,27 @@ int record(const std::string& output) {
     auto strip = sideBySide(shots, ImageW, ImageH, 10, w);
     WritePng(output + "/palettes.png", strip, w, ImageH);
 
-    // --- layers.png: the renderer built up one layer at a time.
+    // --- depth.png: the depth cues switched on one at a time, on a moving pool.
     while (view.palette() != 0) view.nextPalette();
+    liquid.reset();
+    setGravity(0); settle(150);
+    setGravity(-1.0f, 0.4f); settle(20);
     const uint8_t steps[] = {
-        LiquidView::Beads,
-        LiquidView::Beads | LiquidView::Shadows,
-        LiquidView::Beads | LiquidView::Shadows | LiquidView::Body,
-        LiquidView::Beads | LiquidView::Shadows | LiquidView::Body | LiquidView::Background,
+        0,
+        LiquidView::Perspective,
+        LiquidView::Perspective | LiquidView::DepthShading,
+        LiquidView::Perspective | LiquidView::DepthShading | LiquidView::SpeedColor | LiquidView::Lighting,
     };
     shots.clear();
-    for (uint8_t layers : steps) {
-        view.layers = layers;
-        view.draw(canvas, liquid, 5.0f, smoothX, smoothY);
+    for (uint8_t effects : steps) {
+        view.effects = effects;
+        view.draw(canvas, liquid, 0.0f);
         canvas.pushSprite(0, 0);
         shots.push_back(screen());
     }
-    view.layers = LiquidView::AllLayers;
+    view.effects = LiquidView::AllEffects;
     strip = sideBySide(shots, ScreenW, ScreenH, 8, w);
-    WritePng(output + "/layers.png", strip, w, ScreenH);
+    WritePng(output + "/depth.png", strip, w, ScreenH);
     return 0;
 }
 
@@ -204,7 +222,7 @@ int interactive(bool smokeTest = false) {
     if (!RegisterClassW(&cls)) return 1;
     RECT rect{0, 0, ImageW * 3, ImageH * 3};
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND window = CreateWindowW(cls.lpszClassName, L"Liquid Balls | drag / arrows: tilt | Space: color | R: reset",
+    HWND window = CreateWindowW(cls.lpszClassName, L"Liquid Balls | drag / arrows: tilt | F: lay flat | Space: color | R: reset",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top,
         nullptr, nullptr, instance, nullptr);
     if (!window) return 1;
@@ -235,6 +253,8 @@ int interactive(bool smokeTest = false) {
         if (GetAsyncKeyState(VK_UP) & 0x8000) gy = -1.2f;
         if (GetAsyncKeyState(VK_DOWN) & 0x8000) gy = 1.2f;
         M5.Imu.ax = -gx; M5.Imu.ay = gy;
+        // Hold F to lay the device flat: gravity points into the screen.
+        M5.Imu.az = (GetAsyncKeyState('F') & 0x8000) ? 0.95f : 0.0f;
         if (keyA) litA = 12;
         if (keyB) litB = 12;
         tick(uint32_t(ms), keyA, keyB);

@@ -3,38 +3,46 @@
 #include <M5Unified.h>
 #include "Liquid.h"
 
+// Draws the 3D liquid as lit beads seen through the front glass of the box.
 class LiquidView {
 public:
-    // Render layers. The simulator draws them one at a time for the README.
-    enum Layer : uint8_t { Background = 1, Body = 2, Shadows = 4, Beads = 8, Labels = 16, AllLayers = 31 };
+    // Depth cues. The simulator switches them on one by one for the README.
+    enum Effect : uint8_t {
+        Perspective = 1,   // far beads are smaller and pulled to the center
+        DepthShading = 2,  // far beads are darker
+        SpeedColor = 4,    // still liquid is deep, moving liquid light, spray white
+        Lighting = 8,      // diffuse shading and a specular highlight
+        Labels = 16,
+        AllEffects = 31
+    };
     static constexpr int Palettes = 4;
 
-    uint8_t layers = AllLayers;
+    uint8_t effects = AllEffects;
 
     // Starts a color sweep towards the next palette and shows its name.
     void nextPalette();
-    // Shows a short caption at the bottom of the screen.
+    // Shows a short caption at the top of the screen.
     void showLabel(const char* text, float seconds = 1.4f);
     int palette() const { return palette_; }
     static const char* paletteName(int palette);
 
-    void draw(M5Canvas& canvas, const Liquid& liquid, float elapsed, float tiltX = 0, float tiltY = 0);
+    void draw(M5Canvas& canvas, const Liquid& liquid, float elapsed);
 
 private:
-    static constexpr int Depths = 6, Tints = 3, Phases = 4, Side = 8, Pixels = Side * Side;
-    static constexpr int BodySide = 12;
-    // Sphere lighting and subpixel coverage are computed once, then reused.
-    uint16_t sprites_[Palettes][Depths][Tints][Phases][Pixels]{};
+    static constexpr int Depths = 8, Speeds = 16, Shades = 8, Phases = 4, Side = 9, Pixels = Side * Side;
+    static constexpr int Buckets = 16;
+    // Every color a bead pixel can take, precomputed in display byte order.
+    uint16_t colors_[Palettes][Depths][Speeds][Shades]{};
+    // Per depth (bead size) and half-pixel offset: shade index and coverage.
+    uint8_t shade_[Depths][Phases][Pixels]{};
     uint8_t coverage_[Depths][Phases][Pixels]{};   // alpha, 0..32
-    uint8_t shadows_[Depths][Phases][Pixels]{};    // alpha, 0..32
-    uint8_t body_[BodySide * BodySide]{};          // alpha, 0..32
-    uint8_t foam_[Settings::MaxParticles]{};       // smoothed 0..255 per bead
+    uint8_t speed_[Settings::MaxParticles]{};      // smoothed speed level, x16
+    int16_t next_[Settings::MaxParticles]{};
     int palette_ = 0, previous_ = 0;
     float sweep_ = 1;                              // palette change progress, 0..1
     const char* label_ = nullptr;
     float labelTime_ = 0, labelLength_ = 1;
     bool initialized_ = false;
     void initialize();
-    void updateFoam(const Liquid& liquid, float elapsed);
     void drawLabel(M5Canvas& canvas);
 };

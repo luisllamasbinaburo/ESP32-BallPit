@@ -9,13 +9,15 @@ void require(bool ok, const char* message) {
     if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
 }
 void valid(const Liquid& fluid) {
-    const float r = Settings::Radius + 1;
+    const float r = 2.5f;   // wall margin
     for (int i = 0; i < fluid.count(); ++i) {
         const auto& p = fluid.particle(i);
-        require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.vx) && std::isfinite(p.vy), "finite state");
+        require(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z), "finite position");
+        require(std::isfinite(p.vx) && std::isfinite(p.vy) && std::isfinite(p.vz), "finite velocity");
         require(p.x >= r - 0.001f && p.x <= fluid.width() - r - 0.999f, "horizontal containment");
         require(p.y >= r - 0.001f && p.y <= fluid.height() - r - 0.999f, "vertical containment");
-        require(std::fabs(p.vx) < 900 && std::fabs(p.vy) < 900, "bounded energy");
+        require(p.z >= r - 0.001f && p.z <= fluid.depth() - r + 0.001f, "depth containment");
+        require(std::fabs(p.vx) < 900 && std::fabs(p.vy) < 900 && std::fabs(p.vz) < 900, "bounded energy");
     }
 }
 int main() {
@@ -36,7 +38,7 @@ int main() {
     for (int i = 0; i < 3600; ++i) {
         const float t = i / 60.0f;
         if (i % 173 == 0) a.impulse(140 * std::sin(t * 5), -190);
-        a.update(1.0f / 60, 1.7f * std::sin(t * 3.7f), 1.7f * std::cos(t * 2.3f));
+        a.update(1.0f / 60, 1.7f * std::sin(t * 3.7f), 1.7f * std::cos(t * 2.3f), std::sin(t * 1.3f));
         valid(a);
     }
     require(a.count() == Settings::ParticleCount, "particle count conserved");
@@ -70,8 +72,14 @@ int main() {
         valid(a);
     }
     require(bounced, "left wall reflects momentum");
-    a.begin(432, 432, 640);
-    for (int i = 0; i < 100; ++i) { a.update(1.0f / 60, 2, -2); valid(a); }
+    // Gravity into the screen spreads the liquid over the back wall.
+    a.begin(135, 240);
+    for (int i = 0; i < 240; ++i) a.update(1.0f / 60, 0, 0, 1);
+    float meanZ = 0;
+    for (int i = 0; i < a.count(); ++i) meanZ += a.particle(i).z / a.count();
+    require(meanZ > a.depth() * 0.55f, "liquid lies on the back wall");
+    a.begin(320, 240, Settings::MaxParticles);   // M5Stack Core2 sized screen
+    for (int i = 0; i < 100; ++i) { a.update(1.0f / 60, 2, -2, 1); valid(a); }
     a.begin(80, 160); valid(a);
-    std::puts("PASS: 60-second shake, bounds, energy, gravity reversal, reset drop, wall bounce, timing, stalls, grid and capacity.");
+    std::puts("PASS: 60-second shake, bounds, energy, gravity reversal, back wall, reset drop, wall bounce, timing, stalls, grid and capacity.");
 }

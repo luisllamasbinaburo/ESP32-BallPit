@@ -2,24 +2,41 @@
 #pragma once
 
 namespace Settings {
-constexpr int ParticleCount = 480;
-constexpr int MaxParticles = 640;
-constexpr float Radius = 2.15f;
-constexpr float SmoothingRadius = 9.0f;
-constexpr float RestDensity = 3.2f;
-constexpr float Pressure = 18000.0f;
-constexpr float NearPressure = 45000.0f;
-constexpr float Viscosity = 2.0f;
-constexpr float Gravity = 760.0f;
-constexpr float Restitution = 0.28f;
-constexpr float MaxSpeed = 420.0f;
-constexpr float Step = 1.0f / 120.0f;
-constexpr int MaxStepsPerFrame = 6;
+// --- Liquid ---------------------------------------------------------------
+constexpr int ParticleCount = 640;
+constexpr int MaxParticles = 900;
+// The screen is the front glass of a box this many pixels deep.
+constexpr float BoxDepth = 26.0f;
+// Particle spacing at rest, and interaction radius (about 1.65x spacing, so
+// every particle sees roughly 18 neighbors).
+constexpr float Spacing = 7.0f;
+constexpr float SmoothingRadius = 11.5f;
+// Double-density relaxation stiffness, in px/s^2 per unit of density error.
+constexpr float Pressure = 9000.0f;
+constexpr float NearPressure = 18000.0f;
+// Clavet viscosity: share of the closing speed between two touching
+// neighbors removed per step (linear), plus a term that grows with speed.
+constexpr float ViscosityLinear = 0.05f;
+constexpr float ViscosityQuadratic = 0.00008f;   // per px/s
+constexpr float Gravity = 900.0f;          // px/s^2 per g
+constexpr float Restitution = 0.3f;        // speed kept when bouncing off a wall
+constexpr float WallFriction = 0.04f;      // tangential speed lost per step on a wall
+constexpr float MaxSpeed = 600.0f;
+constexpr float Step = 1.0f / 90.0f;
+constexpr int MaxStepsPerFrame = 3;
+// --- Rendering ------------------------------------------------------------
+constexpr float BeadRadius = 3.4f;         // on screen, for a bead touching the glass
+constexpr float Focal = 80.0f;             // perspective: smaller = stronger
+constexpr float BackBrightness = 0.42f;    // brightness at the back of the box
+constexpr float SpraySpeed = 520.0f;       // speed (px/s) that turns a bead white
+// --- Device ---------------------------------------------------------------
 constexpr unsigned FrameMicros = 16667;
 constexpr int Rotation = 0;
-// Portrait StickC mapping. Flip either sign if your mounting differs.
+// Accelerometer to screen axes (x right, y down, z into the screen).
+// Flip a sign if the liquid moves the wrong way on your device.
 constexpr float ImuXSign = -1.0f;
 constexpr float ImuYSign = 1.0f;
+constexpr float ImuZSign = 1.0f;
 constexpr bool ShowStats = false;
 static_assert(ParticleCount > 0 && ParticleCount <= MaxParticles, "Invalid particle count");
 }

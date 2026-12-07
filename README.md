@@ -1,9 +1,9 @@
 # ESP32 Liquid Balls
 
-A pocketful of liquid beads: tilt an M5StickC Plus to pour, splash and bounce 480 shaded particles around its screen.
+A small box of liquid behind the screen of an M5StickC Plus: 640 particles in a real 3D volume that pour, splash and spread as you tilt, turn or lay the device down.
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="254" alt="Shaded liquid beads drop, slosh and turn over inside a simulated StickC Plus, changing from blue to turquoise, amber and silver">
+  <img src="docs/images/demo.gif" width="254" alt="Blue liquid beads drop, slosh, turn over and spread over the back wall inside a simulated StickC Plus, changing to turquoise, amber and silver">
 </p>
 
 <p align="center">
@@ -13,19 +13,19 @@ A pocketful of liquid beads: tilt an M5StickC Plus to pour, splash and bounce 48
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
 
-The particles share pressure and momentum, so they move as a small body of liquid. Tip the device slowly to form a sloping surface, turn it over to break the liquid into sheets and droplets, or shake it to send beads bouncing off the walls. The accelerometer supplies gravity; the physics produces the motion.
+The screen is the front glass of a thin box, 26 pixels deep. The particles live inside it in three dimensions and share pressure and momentum, so they move as one body of liquid. Tip the device to form a sloping surface, turn it over to break the liquid into sheets and droplets, or lay it face up and watch the liquid spread over the back wall. The accelerometer supplies gravity on all three axes; the physics produces the motion.
 
 The animation above is generated on a PC from the **actual sketch, solver and renderer**. The orange enclosure is an illustration, not a hardware recording.
 
 ## Features
 
-- 480 shaded spheres in four palettes: Ocean, Lagoon, Amber and Mercury.
-- Palette changes wash down the screen as a color front, with the palette name as a caption.
-- Surface beads and flying spray turn to foam; beads inside the liquid keep a deep color.
-- Six depth layers, a soft glow that joins the beads into one body, contact shadows and specular highlights.
-- Double-density relaxation: local pressure, surface cohesion and viscosity.
-- Bouncy walls on all four sides; a reset drops the liquid from above.
-- Fixed 120 Hz physics step, independent of the display refresh.
+- 640 particles in a 3D box, drawn as lit beads with perspective.
+- Depth you can see: far beads are smaller, darker and pulled towards the center.
+- Color by speed: still liquid is deep, flowing liquid lighter, spray white.
+- Four palettes, Ocean, Lagoon, Amber and Mercury, that wash down the screen when you change them.
+- Clavet double-density relaxation with viscosity: volume, surface cohesion and splashes.
+- Bouncy walls on all six sides; a reset drops the liquid from above.
+- Fixed physics step, independent of the display refresh.
 - Neighbor grid, fixed-size arrays, no heap allocation per frame.
 - Renders straight into an RGB565 framebuffer, pushed once per frame.
 - Windows interactive simulator, reproducible GIF recorder and physics checks.
@@ -36,36 +36,42 @@ The animation above is generated on a PC from the **actual sketch, solver and re
 
 ## How it works
 
-The solver uses a compact **double-density relaxation** scheme. Each particle carries a position and velocity. Two density estimates produce a liquid-like response without solving a global pressure system.
+### The solver
 
-1. **Predict.** Apply accelerometer gravity and integrate velocity at a fixed 1/120 s interval.
-2. **Find neighbors.** Put particles into 9-pixel grid cells. Visit only the surrounding 3 × 3 cells, checking each pair once per pass.
-3. **Relax density.** For a neighbor at distance `d`, use `q = 1 - d / h`. Density accumulates `q²`; near-density accumulates `q³`. Ordinary pressure pushes crowded particles apart and weak negative pressure holds the surface together. Near-pressure resists local clumping.
-4. **Recover momentum.** Rebuild velocity from the corrected positions and reflect outward velocity at the screen edges.
-5. **Share motion.** Exchange a small, symmetric viscosity impulse between neighbors, so nearby beads flow together while splashes survive.
+The liquid is solved with **double-density relaxation** (Clavet, Beaudoin and Poulin, *Particle-based Viscoelastic Fluid Simulation*, 2005). It is position based: velocity is never integrated from forces but measured from how far each particle really moved. Any correction becomes real momentum, and nothing can blow up when you shake the device.
 
-Each frame runs as many fixed steps as needed, up to six. After a long stall, the extra time is dropped rather than fed into one unstable step.
+Each step, at a fixed 1/90 s:
 
-This is a visual particle-liquid approximation, not an engineering fluid solver. Its pressure relaxation is compressible and tuned for lively motion on a small screen.
+1. **Predict.** Add accelerometer gravity to every velocity and move each particle.
+2. **Find neighbors.** Sort the particles into a grid of 11.5-pixel cells, so a particle's neighbors can only be in the 3 × 3 × 3 cells around it.
+3. **Density and viscosity.** For a neighbor at distance `d`, with `q = 1 - d / h`, density accumulates `q²` and near-density `q³`. In the same walk, neighbors that approach each other lose part of their closing speed (linear plus quadratic viscosity).
+4. **Relax.** Pressure, proportional to density minus rest density, pushes crowded particles apart and pulls sparse ones together, which gives the surface its cohesion. Near-pressure stops particles clumping.
+5. **Recover velocity.** Velocity is the corrected displacement over the step. Particles on a wall bounce and drag a little along it.
+
+Rest density is not a tuning constant: it is computed at startup from a perfect lattice at the rest spacing, so the spacing and the radius can change without retuning. A wall-clamped particle lands a random hair inside the wall, so particles pushed into a corner never pile onto one point.
+
+Each frame runs the steps it owes, up to three. After a long stall, the extra time is dropped rather than fed into one unstable step.
+
+This is a visual particle liquid, not an engineering fluid solver.
 
 ### How it is drawn
 
-The physics is 2D; the renderer adds **2.5D depth**. It draws four layers, from back to front:
+Nothing is drawn but the beads: no box, no walls, no background. The box shows in how the liquid piles up against it. Four cheap cues make the depth readable on a flat screen:
 
 <p align="center">
-  <img src="docs/images/layers.png" width="640" alt="Four screens: plain beads; beads with contact shadows; with the liquid body glow; with the background gradient">
+  <img src="docs/images/depth.png" width="640" alt="Four screens of the same liquid: flat discs; with perspective; with depth shading; with speed color and lighting">
 </p>
 
-| Layer | What it adds |
+| Cue | What it does |
 | --- | --- |
-| Beads | Each bead has a fixed depth layer. Back beads are smaller, darker and more saturated; front beads are larger and brighter. Drawing back to front makes front beads hide the ones behind. |
-| Shadows | A soft contact shadow under each bead separates overlapping beads. |
-| Body | A wide, faint disc of the palette color under every bead. Where beads crowd, the discs add up and fill the gaps, so the beads read as one body of liquid. |
-| Background | A faint gradient tinted by the palette, lighter at the top. |
+| Perspective | A pinhole camera: a bead at depth `z` is scaled by `f / (f + z)`, so beads at the back are about 75% the size of those at the glass and pulled towards the center. Beads are drawn back to front, so near beads hide far ones. |
+| Depth shading | Brightness falls to 42% at the back wall. |
+| Speed color | Each palette is a ramp: deep color at rest, lighter in motion, white only for spray. Speed is smoothed per bead so colors flow rather than flicker. |
+| Lighting | Every bead is lit from the top left, with a specular highlight, so the whole body of liquid looks rounded. |
 
-The color of each bead comes from the solver. Beads with few neighbors (low density) are on the surface and turn to foam, more so when they fly fast. The foam value is smoothed per bead so colors do not flicker. A small tilt-dependent parallax moves the depth layers apart as the device turns.
+All of it is precomputed at startup: a color table for every palette, depth, speed and light level, and a bead mask for every depth and half-pixel offset, with antialiased edges. Drawing a frame is then only table lookups and copies.
 
-The spheres use diffuse light, a tight specular highlight and a faint rim of light bounced from the liquid below. A supersampled sprite atlas stores them for six depths, three foam tints, four palettes and four half-pixel offsets. It is built once at startup. Each frame then only copies and blends 8 × 8 sprites into the framebuffer: no per-pixel lighting math and no allocation.
+The 3D box, the perspective, depth shading and speed-colored ramp follow V4C38's [esp32-fluidbox](https://github.com/V4C38/esp32-fluidbox) (MIT), a fluid for the ESP32-S3 AMOLED board. This project reimplements the ideas for the StickC Plus, in Arduino and M5Unified.
 
 ## Hardware
 
@@ -73,7 +79,7 @@ No external components or wiring are required.
 
 | Device | Status |
 | --- | --- |
-| M5StickC Plus, 135 × 240 | ✅ Tested on hardware |
+| M5StickC Plus, 135 × 240 | 🟡 Compiles; the 3D version is not yet tested on hardware |
 | PC simulator, 135 × 240 | Verified with MSVC 19.44 / Visual Studio 2022 |
 
 M5Unified handles the screen, buttons and IMU. Other M5Stack devices should work through M5Unified, but they have not been compiled or tested.
@@ -83,14 +89,15 @@ M5Unified handles the screen, buttons and IMU. Other M5Stack devices should work
 | Input | Action |
 | --- | --- |
 | Tilt / turn / shake | Change gravity and move the liquid |
+| Lay it face up | Gravity points into the screen: the liquid spreads over the back wall |
 | Button A (front, M5) | Next palette: Ocean → Lagoon → Amber → Mercury |
 | Button B (side) | Drop the liquid again from the top |
 
-When held upright, gravity points down the screen. Laying the device face-up removes most in-plane gravity. If the IMU cannot supply a reading, the sketch keeps its last gravity vector, initially downward.
+When held upright, gravity points down the screen. If the IMU cannot supply a reading, the sketch keeps its last gravity vector, initially downward.
 
 ## Getting started — Arduino IDE
 
-Verified toolchain: **Arduino-ESP32 4.0.0**, **M5Unified 0.3.1** and **M5GFX 0.3.1**. The StickC Plus build uses 584,519 bytes of flash and 100,044 bytes of static RAM; the 64,800-byte framebuffer is allocated at startup.
+Verified toolchain: **Arduino-ESP32 4.0.0**, **M5Unified 0.3.1** and **M5GFX 0.3.1**. The StickC Plus build uses 582,263 bytes of flash and 100,924 bytes of static RAM; the 64,800-byte framebuffer is allocated at startup.
 
 1. Install the Arduino IDE.
 2. In **File → Preferences → Additional boards manager URLs**, add:
@@ -116,21 +123,24 @@ Edit [`LiquidBalls/Config.h`](LiquidBalls/Config.h).
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `ParticleCount` | 480 | Lower to reduce physics and rendering work; maximum 640 |
-| `RestDensity` | 3.2 | Equilibrium local density / packing |
-| `Pressure`, `NearPressure` | 18000 / 45000 | Volume response and resistance to local clumping |
-| `Viscosity` | 2.0 | How strongly nearby beads share velocity |
-| `Gravity` | 760 | Acceleration in pixels/s² per g |
-| `Restitution` | 0.28 | Fraction of outward speed kept in a wall bounce |
-| `Step` | 1/120 s | Physics step; pressure tuning assumes this interval |
-| `MaxStepsPerFrame` | 6 | Limits catch-up work after a slow frame |
+| `ParticleCount` | 640 | Amount of liquid, and most of the CPU cost; maximum 900 |
+| `BoxDepth` | 26 | Depth of the box behind the screen, in pixels |
+| `Spacing`, `SmoothingRadius` | 7 / 11.5 | Rest distance between particles and interaction radius (keep about 1.65×) |
+| `Pressure`, `NearPressure` | 9000 / 18000 | Volume response and resistance to clumping |
+| `ViscosityLinear`, `ViscosityQuadratic` | 0.05 / 0.00008 | Higher is thicker, more honey than water |
+| `Gravity` | 900 | Acceleration in pixels/s² per g |
+| `Restitution`, `WallFriction` | 0.3 / 0.04 | Wall bounce, and tangential drag per step on a wall |
+| `Step`, `MaxStepsPerFrame` | 1/90 s / 3 | Physics step, and catch-up limit after a slow frame |
+| `BeadRadius`, `Focal` | 3.4 / 80 | Bead size at the glass, and perspective strength (smaller is stronger) |
+| `BackBrightness` | 0.42 | Brightness at the back of the box |
+| `SpraySpeed` | 520 | Speed in px/s that turns a bead white |
 | `FrameMicros` | 16667 | Display pacing target, about 60 frames/s |
-| `ImuXSign`, `ImuYSign` | −1 / +1 | Accelerometer mapping; flip one if the liquid moves the wrong way |
+| `ImuXSign`, `ImuYSign`, `ImuZSign` | −1 / +1 / +1 | Accelerometer mapping; flip one if the liquid moves the wrong way |
 | `ShowStats` | false | Show particle count and measured frame rate |
 
 Palette colors live at the top of [`LiquidBalls/LiquidView.cpp`](LiquidBalls/LiquidView.cpp).
 
-Memory is fixed: about 32 KiB for the solver, 40 KiB for the sprite atlas and the 64,800-byte framebuffer. No PSRAM is needed. The grid supports screens up to 432 pixels per axis.
+Memory is fixed: about 57 KiB for the solver, 16 KiB for the renderer tables and the 64,800-byte framebuffer. No PSRAM is needed. The solver supports screens up to 400 pixels per axis.
 
 The frame pacing is a **target, not a measured ESP32 frame rate**. Enable `ShowStats` to measure it on the device; to gain headroom, lower `ParticleCount` first. The simulator prints timings of its own sketch loop, which exclude SPI transfers and I2C reads.
 
@@ -142,7 +152,7 @@ On Windows, install CMake and the Visual Studio 2022 C++ tools. From the reposit
 powershell -ExecutionPolicy Bypass -File .\Simulate.ps1
 ```
 
-**Drag** to point gravity toward the cursor, or use the **arrow keys**. **Space/A** changes the palette, **R/B** drops the liquid again and **Escape** exits. The simulator compiles and runs the same firmware loop as the device.
+**Drag** to point gravity toward the cursor, or use the **arrow keys**. Hold **F** to lay the device flat. **Space/A** changes the palette, **R/B** drops the liquid again and **Escape** exits. The simulator compiles and runs the same firmware loop as the device.
 
 To regenerate the README images:
 
@@ -158,7 +168,7 @@ Run the checks:
 ctest --test-dir tools/simulator/build -C Release --output-on-failure
 ```
 
-They cover a minute of shaking, gravity reversal, the reset drop, screen containment, energy bounds, wall bounce, frame-rate independence, long stalls, invalid inputs, grid capacity and a native-window render cycle.
+They cover a minute of shaking in 3D, gravity reversal, gravity into the screen, the reset drop, screen containment, energy bounds, wall bounce, frame-rate independence, long stalls, invalid inputs, grid capacity and a native-window render cycle.
 
 ## Project structure
 
@@ -166,8 +176,8 @@ They cover a minute of shaking, gravity reversal, the reset drop, screen contain
 LiquidBalls/          Arduino sketch
   LiquidBalls.ino     setup/loop: IMU, buttons, frame pacing
   Config.h            tunable settings
-  Liquid.h/.cpp       particle solver
-  LiquidView.h/.cpp   renderer: sprite atlas, layers, palettes, captions
+  Liquid.h/.cpp       3D particle solver
+  LiquidView.h/.cpp   renderer: perspective, color tables, palettes, captions
 tools/simulator/      fake hardware, interactive viewer, recorder and checks
 docs/images/          generated GIF and PNG images
 Simulate.ps1          Windows build, play and record entry point

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Luis Llamas. SPDX-License-Identifier: AGPL-3.0-or-later
-// Liquid Balls: tilt an M5StickC Plus to pour a small body of shaded beads.
+// Liquid Balls: a 3D particle liquid behind the screen of an M5StickC Plus.
+// Tilt it to pour, lay it flat to spread the liquid over the back wall.
 #include <M5Unified.h>
 #include "Config.h"
 #include "Liquid.h"
@@ -12,7 +13,7 @@ LiquidView view;
 M5Canvas canvas(&M5.Display);
 uint32_t lastFrame = 0;
 bool displayReady = false;
-float smoothX = 0, smoothY = 1;   // filtered gravity, in g, screen axes
+float smoothX = 0, smoothY = 1, smoothZ = 0;   // filtered gravity in g: x right, y down, z into the screen
 
 void setup() {
     auto config = M5.config();
@@ -48,9 +49,10 @@ void loop() {
         const float blend = 1.0f - std::exp(-dt * 22.0f);
         smoothX += (ax * Settings::ImuXSign - smoothX) * blend;
         smoothY += (ay * Settings::ImuYSign - smoothY) * blend;
+        if (std::isfinite(az)) smoothZ += (az * Settings::ImuZSign - smoothZ) * blend;
     }
-    liquid.update(dt, smoothX, smoothY);
-    view.draw(canvas, liquid, dt, smoothX, smoothY);
+    liquid.update(dt, smoothX, smoothY, smoothZ);
+    view.draw(canvas, liquid, dt);
     if (Settings::ShowStats) {
         char text[32];
         std::snprintf(text, sizeof(text), "%d balls / %.0f fps", liquid.count(), 1.0f / dt);
