@@ -1,9 +1,9 @@
 # ESP32 Ball Pit
 
-A small box of liquid behind the screen of an M5StickC Plus: 640 particles in a real 3D volume that pour, splash and spread as you tilt, turn or lay the device down.
+A small box of liquid behind the screen of an M5StickC Plus: 640 particles in a real 3D volume that pour, splash and spread as you tilt, turn or lay the device down. Every bead is a plastic ball of its own color, like a real ball pit; button A turns them into four liquids.
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="254" alt="Blue liquid beads drop, slosh, turn over and spread over the back wall inside a simulated StickC Plus, changing to turquoise, amber and silver">
+  <img src="docs/images/demo.gif" width="254" alt="Multicolored balls drop, slosh, turn over and spread over the back wall inside a simulated StickC Plus, then change to blue, turquoise, amber and silver liquid and back to the ball pit">
 </p>
 
 <p align="center">
@@ -22,7 +22,8 @@ The animation above is generated on a PC from the **actual sketch, solver and re
 - 640 particles in a 3D box, drawn as lit beads with perspective.
 - Depth you can see: far beads are smaller, darker and pulled towards the center.
 - Color by speed: still liquid is deep, flowing liquid lighter, spray white.
-- Four palettes, Ocean, Lagoon, Amber and Mercury, that wash down the screen when you change them.
+- Ball Pit by default: every bead keeps its own color (red, yellow, blue, green, orange or purple), so you can see the pile mix.
+- Four more palettes, liquids colored by speed: Ocean, Lagoon, Amber and Mercury. Palettes wash down the screen when you change them.
 - Clavet double-density relaxation with viscosity: volume, surface cohesion and splashes.
 - Bouncy walls on all six sides; a reset drops the liquid from above.
 - Fixed physics step, independent of the display refresh.
@@ -31,7 +32,7 @@ The animation above is generated on a PC from the **actual sketch, solver and re
 - Windows interactive simulator, reproducible GIF recorder and physics checks.
 
 <p align="center">
-  <img src="docs/images/palettes.png" width="720" alt="The same liquid in the four palettes: Ocean blue, Lagoon turquoise, Amber orange and Mercury silver">
+  <img src="docs/images/palettes.png" width="720" alt="The same liquid in the five palettes: the multicolored Ball Pit, Ocean blue, Lagoon turquoise, Amber orange and Mercury silver">
 </p>
 
 ## How it works
@@ -66,10 +67,10 @@ Nothing is drawn but the beads: no box, no walls, no background. The box shows i
 | --- | --- |
 | Perspective | A pinhole camera: a bead at depth `z` is scaled by `f / (f + z)`, so beads at the back are about 75% the size of those at the glass and pulled towards the center. Beads are drawn back to front, so near beads hide far ones. |
 | Depth shading | Brightness falls to 42% at the back wall. |
-| Speed color | Each palette is a ramp: deep color at rest, lighter in motion, white only for spray. Speed is smoothed per bead so colors flow rather than flicker. |
+| Speed color | Each palette is a ramp: deep color at rest, lighter in motion, white only for spray. Speed is smoothed per bead so colors flow rather than flicker. In the Ball Pit palette each bead keeps its own color instead, so you can follow how the pile mixes. |
 | Lighting | Every bead is lit from the top left, with a specular highlight, so the whole body of liquid looks rounded. |
 
-All of it is precomputed at startup: a color table for every palette, depth, speed and light level, and a bead mask for every depth and half-pixel offset, with antialiased edges. Drawing a frame is then only table lookups and copies.
+All of it is precomputed at startup: a color table for every palette, depth, speed and light level (and for every ball color and depth in the Ball Pit), and a bead mask for every depth and half-pixel offset, with antialiased edges. Drawing a frame is then only table lookups and copies.
 
 The 3D box, the perspective, depth shading and speed-colored ramp follow V4C38's [esp32-fluidbox](https://github.com/V4C38/esp32-fluidbox) (MIT), a fluid for the ESP32-S3 AMOLED board. This project reimplements the ideas for the StickC Plus, in Arduino and M5Unified.
 
@@ -90,14 +91,14 @@ M5Unified handles the screen, buttons and IMU. Other M5Stack devices should work
 | --- | --- |
 | Tilt / turn / shake | Change gravity and move the liquid |
 | Lay it face up | Gravity points into the screen: the liquid spreads over the back wall |
-| Button A (front, M5) | Next palette: Ocean → Lagoon → Amber → Mercury |
+| Button A (front, M5) | Next palette: Ball Pit → Ocean → Lagoon → Amber → Mercury |
 | Button B (side) | Drop the liquid again from the top |
 
 When held upright, gravity points down the screen. If the IMU cannot supply a reading, the sketch keeps its last gravity vector, initially downward.
 
 ## Getting started — Arduino IDE
 
-Verified toolchain: **Arduino-ESP32 4.0.0**, **M5Unified 0.3.1** and **M5GFX 0.3.1**. The StickC Plus build uses 582,263 bytes of flash and 100,924 bytes of static RAM; the 64,800-byte framebuffer is allocated at startup.
+Verified toolchain: **Arduino-ESP32 4.0.0**, **M5Unified 0.3.1** and **M5GFX 0.3.1**. The StickC Plus build uses 583,191 bytes of flash and 101,692 bytes of static RAM; the 64,800-byte framebuffer is allocated at startup.
 
 1. Install the Arduino IDE.
 2. In **File → Preferences → Additional boards manager URLs**, add:
@@ -138,7 +139,7 @@ Edit [`BallPit/Config.h`](BallPit/Config.h).
 | `ImuXSign`, `ImuYSign`, `ImuZSign` | −1 / +1 / +1 | Accelerometer mapping; flip one if the liquid moves the wrong way |
 | `ShowStats` | false | Show particle count and measured frame rate |
 
-Palette colors live at the top of [`BallPit/LiquidView.cpp`](BallPit/LiquidView.cpp).
+Palette colors, including the six ball colors, live at the top of [`BallPit/LiquidView.cpp`](BallPit/LiquidView.cpp).
 
 Memory is fixed: about 57 KiB for the solver, 16 KiB for the renderer tables and the 64,800-byte framebuffer. No PSRAM is needed. The solver supports screens up to 400 pixels per axis.
 

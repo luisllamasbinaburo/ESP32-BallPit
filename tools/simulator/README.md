@@ -27,8 +27,8 @@ The recording mode also builds on Linux/macOS with a C++17 compiler. Run `tools/
 
 | File | Content |
 | --- | --- |
-| `docs/images/demo.gif` | Nine seconds: title and drop, slosh, turning over, lying flat with a swirl, three palette changes (button A lights up) and a shake |
-| `docs/images/palettes.png` | One liquid state in the four palettes |
+| `docs/images/demo.gif` | Eleven seconds: title, drop, slosh and turning over in the default Ball Pit palette; the four liquid palettes (button A lights up) while lying flat and shaking; back to the ball pit to stir it |
+| `docs/images/palettes.png` | One liquid state in the five palettes |
 | `docs/images/depth.png` | The depth cues switched on one by one: flat, perspective, depth shading, speed color and lighting |
 
 The recorder advances firmware time by 17 ms per tick and stores one frame in three (about 20 frames/s). Buttons are pressed through the fake M5Unified, exactly as on the device. PNG captures keep the full RGB565 output at 2× scale. The GIF uses a weighted median-cut palette for the shaded spheres and keeps the enclosure colors and a transparent background. The device frame is an illustration, not a photograph.

@@ -9,12 +9,23 @@ struct PaletteColors { const char* name; Rgb ramp[4]; };
 
 // Speed ramp for each palette: still liquid, flowing, fast, spray. The last
 // stop is only reached by drops thrown off a hard shake.
-constexpr PaletteColors Colors[LiquidView::Palettes] = {
+constexpr PaletteColors Colors[LiquidView::BallPit] = {
     {"OCEAN",   {{10, 45, 165},  {40, 125, 235},  {150, 205, 250}, {255, 255, 255}}},
     {"LAGOON",  {{4, 78, 86},    {12, 170, 150},  {140, 236, 214}, {250, 255, 252}}},
     {"AMBER",   {{130, 34, 6},   {236, 104, 22},  {255, 192, 92},  {255, 250, 228}}},
     {"MERCURY", {{54, 60, 72},   {128, 136, 150}, {198, 205, 216}, {255, 255, 255}}},
 };
+// Ball pit: plastic balls in the usual colors, one per bead.
+constexpr Rgb Balls[LiquidView::BallColors] = {
+    {232, 30, 42}, {255, 204, 18}, {28, 96, 232}, {36, 182, 64}, {255, 122, 18}, {156, 62, 208},
+};
+const char* const Names[LiquidView::Palettes] = {"OCEAN", "LAGOON", "AMBER", "MERCURY", "BALL PIT"};
+
+// A fixed, well mixed color for each bead. Beads start in a lattice, so the
+// index is hashed rather than used directly.
+inline int ballColor(int index) {
+    return int(((uint32_t(index) * 2654435761u) >> 16) % LiquidView::BallColors);
+}
 
 uint16_t color(float r, float g, float b) {
     const int ri = std::min(255, std::max(0, int(r))), gi = std::min(255, std::max(0, int(g)));
@@ -46,14 +57,14 @@ inline float scaleAt(float z) { return Settings::Focal / (Settings::Focal + z); 
 }
 
 const char* LiquidView::paletteName(int palette) {
-    return Colors[((palette % Palettes) + Palettes) % Palettes].name;
+    return Names[((palette % Palettes) + Palettes) % Palettes];
 }
 
 void LiquidView::nextPalette() {
     previous_ = palette_;
     palette_ = (palette_ + 1) % Palettes;
     sweep_ = 0;
-    showLabel(Colors[palette_].name);
+    showLabel(Names[palette_]);
 }
 
 void LiquidView::showLabel(const char* text, float seconds) {
@@ -63,10 +74,7 @@ void LiquidView::showLabel(const char* text, float seconds) {
 void LiquidView::initialize() {
     // Colors: palette x depth x speed x shade. Shades 0..5 are diffuse light,
     // 6 and 7 the specular highlight, lifted towards white.
-    for (int p = 0; p < Palettes; ++p) for (int d = 0; d < Depths; ++d) for (int s = 0; s < Speeds; ++s) {
-        const float dim = 1 - (1 - Settings::BackBrightness) * d / float(Depths - 1);
-        // A gamma below 1 shows color changes in gentle motion too.
-        const Rgb c = ramp(Colors[p], std::pow(s / float(Speeds - 1), 0.6f));
+    auto shadeRamp = [](Rgb c, float dim, uint16_t* out) {
         for (int k = 0; k < Shades; ++k) {
             Rgb lit;
             if (k <= 5) {
@@ -76,8 +84,16 @@ void LiquidView::initialize() {
                 const float lift = k == 6 ? 0.4f : 0.75f;
                 lit = {c.r + (255 - c.r) * lift, c.g + (255 - c.g) * lift, c.b + (255 - c.b) * lift};
             }
-            colors_[p][d][s][k] = swap(color(lit.r * dim, lit.g * dim, lit.b * dim));
+            out[k] = swap(color(lit.r * dim, lit.g * dim, lit.b * dim));
         }
+    };
+    for (int d = 0; d < Depths; ++d) {
+        const float dim = 1 - (1 - Settings::BackBrightness) * d / float(Depths - 1);
+        for (int p = 0; p < BallPit; ++p) for (int s = 0; s < Speeds; ++s)
+            // A gamma below 1 shows color changes in gentle motion too.
+            shadeRamp(ramp(Colors[p], std::pow(s / float(Speeds - 1), 0.6f)), dim, colors_[p][d][s]);
+        // Ball colors do not change with speed: each ball stays itself.
+        for (int b = 0; b < BallColors; ++b) shadeRamp(Balls[b], dim, balls_[b][d]);
     }
     // Bead masks: one size per depth level, four half-pixel offsets each.
     for (int d = 0; d < Depths; ++d) {
@@ -156,7 +172,8 @@ void LiquidView::draw(M5Canvas& canvas, const Liquid& liquid, float elapsed) {
             const int colorDepth = (effects & DepthShading) ? d : 0;
             const int speed = (effects & SpeedColor) ? speed_[i] >> 4 : 3;
             const int palette = py < front ? palette_ : previous_;
-            const uint16_t* shades = colors_[palette][colorDepth][speed];
+            const uint16_t* shades = palette == BallPit ? balls_[ballColor(i)][colorDepth]
+                                                        : colors_[palette][colorDepth][speed];
             const int cx = int(std::floor(px)), cy = int(std::floor(py));
             const int phase = (px - cx >= 0.5f ? 1 : 0) | (py - cy >= 0.5f ? 2 : 0);
             const uint8_t* shade = shade_[maskDepth][phase];

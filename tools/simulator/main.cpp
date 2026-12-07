@@ -105,7 +105,8 @@ void scriptedGravity(float t) {
         M5.Imu.az = lay;
         return;
     }
-    setGravity(0.7f * std::sin((t - 7.4f) * 6.0f) * std::max(0.2f, 1 - (t - 7.4f) / 1.6f));   // shake
+    if (t < 9.0f) return setGravity(0.7f * std::sin((t - 7.4f) * 6.0f) * std::max(0.2f, 1 - (t - 7.4f) / 1.6f));   // shake
+    setGravity(1.1f * std::sin((t - 9.0f) * 4.2f));                           // stir the ball pit
 }
 // One firmware frame of `ms` milliseconds with optional button presses.
 void tick(uint32_t ms, bool pressA = false, bool pressB = false) {
@@ -120,8 +121,8 @@ int record(const std::string& output) {
     setup();
 
     // --- demo.gif: title and drop, slosh, turn over, palette changes, shake.
-    constexpr float PressTimes[] = {3.4f, 5.4f, 7.4f};
-    constexpr int TickMs = 17, Stride = 3, Ticks = 520;
+    constexpr float PressTimes[] = {5.4f, 6.4f, 7.4f, 8.2f, 9.0f};
+    constexpr int TickMs = 17, Stride = 3, Ticks = 640;
     std::vector<std::vector<uint32_t>> frames;
     double loopMs = 0, maxMs = 0;
     uint64_t checks = 0;
@@ -154,8 +155,8 @@ int record(const std::string& output) {
     std::printf("PC sketch loop: mean %.3f ms, max %.3f ms; %.0f candidate checks/frame (not ESP32 timings).\n",
                 loopMs / Ticks, maxMs, double(checks) / Ticks);
 
-    // --- palettes.png: one liquid state in all four palettes.
-    while (view.palette() != 0) view.nextPalette();
+    // --- palettes.png: one liquid state in all five palettes, default first.
+    while (view.palette() != LiquidView::BallPit) view.nextPalette();
     liquid.reset();
     setGravity(0); settle(150);
     setGravity(1.1f); settle(16);
