@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Luis Llamas. SPDX-License-Identifier: AGPL-3.0-or-later
+// Liquid Balls: tilt an M5StickC Plus to pour a small body of shaded beads.
 #include <M5Unified.h>
 #include "Config.h"
 #include "Liquid.h"
@@ -10,9 +11,8 @@ Liquid liquid;
 LiquidView view;
 M5Canvas canvas(&M5.Display);
 uint32_t lastFrame = 0;
-int currentPalette = 0;
 bool displayReady = false;
-float smoothX = 0, smoothY = 1;
+float smoothX = 0, smoothY = 1;   // filtered gravity, in g, screen axes
 
 void setup() {
     auto config = M5.config();
@@ -28,6 +28,7 @@ void setup() {
         return;
     }
     liquid.begin(canvas.width(), canvas.height());
+    view.showLabel("LIQUID BALLS", 1.8f);
     lastFrame = micros();
 }
 
@@ -38,20 +39,22 @@ void loop() {
     if (elapsed < Settings::FrameMicros) { delay(1); return; }
     lastFrame = now;
     M5.update();
-    if (M5.BtnA.wasPressed()) currentPalette = (currentPalette + 1) % 3;
-    if (M5.BtnB.wasPressed()) liquid.reset();
+    if (M5.BtnA.wasPressed()) view.nextPalette();
+    if (M5.BtnB.wasPressed()) liquid.reset(smoothY);
     float ax = 0, ay = 0, az = 0;
     const float dt = elapsed * 0.000001f;
     if (M5.Imu.getAccel(&ax, &ay, &az) && std::isfinite(ax) && std::isfinite(ay)) {
+        // Light low-pass filter: removes IMU noise but keeps shakes.
         const float blend = 1.0f - std::exp(-dt * 22.0f);
         smoothX += (ax * Settings::ImuXSign - smoothX) * blend;
         smoothY += (ay * Settings::ImuYSign - smoothY) * blend;
     }
     liquid.update(dt, smoothX, smoothY);
-    view.draw(canvas, liquid, currentPalette, smoothX, smoothY);
+    view.draw(canvas, liquid, dt, smoothX, smoothY);
     if (Settings::ShowStats) {
         char text[32];
         std::snprintf(text, sizeof(text), "%d balls / %.0f fps", liquid.count(), 1.0f / dt);
+        canvas.setTextDatum(textdatum_t::top_left);
         canvas.setTextColor(0xFFFF);
         canvas.drawString(text, 4, 4);
     }

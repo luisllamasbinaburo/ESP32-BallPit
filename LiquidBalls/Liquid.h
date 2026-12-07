@@ -12,7 +12,8 @@ struct Particle {
 class Liquid {
 public:
     void begin(int width, int height, int count = Settings::ParticleCount);
-    void reset();
+    // Drops the liquid as a block from the side opposite to gravity.
+    void reset(float gravityY = 1);
     void update(float elapsed, float gravityX, float gravityY);
     void impulse(float x, float y);
     int count() const { return count_; }

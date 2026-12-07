@@ -18,15 +18,17 @@ void Liquid::begin(int width, int height, int count) {
     reset();
 }
 
-void Liquid::reset() {
+void Liquid::reset(float gravityY) {
     const int columns = std::max(1, int((width_ - 10) / 4.7f));
+    const bool fromTop = !(gravityY < 0);
     for (int i = 0; i < count_; ++i) {
         auto& p = particles_[i];
         p = {};
         const int row = i / columns;
-        // A small deterministic jitter breaks up the initial lattice.
-        p.x = 5.0f + (i % columns) * 4.7f + (row & 1) * 1.9f + std::sin(i * 7.13f) * 0.15f;
-        p.y = height_ - 5.0f - row * 4.1f;
+        // A small deterministic jitter breaks up the initial lattice, so the
+        // falling block splashes instead of landing as a rigid grid.
+        p.x = 5.0f + (i % columns) * 4.7f + (row & 1) * 1.9f + std::sin(i * 7.13f) * 0.6f;
+        p.y = fromTop ? 5.0f + row * 4.1f : height_ - 5.0f - row * 4.1f;
         p.vx = std::sin(i * 1.7f) * 8.0f;
         confine(p);
     }

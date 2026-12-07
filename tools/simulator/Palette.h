@@ -7,8 +7,9 @@
 #include <numeric>
 #include <vector>
 
-// Offline weighted median-cut. Preserve the most common enclosure/background
-// colors exactly, then spend the remaining entries on shaded RGB565 spheres.
+// Offline weighted median-cut. Preserve the transparency key and the most
+// common enclosure/background colors exactly, then spend the remaining
+// entries on the shaded RGB565 spheres.
 inline std::map<uint32_t, uint8_t> MakePalette(
     const std::vector<std::vector<uint32_t>>& frames, std::vector<uint32_t>& palette) {
     struct Sample { uint32_t color, count; };
@@ -16,7 +17,11 @@ inline std::map<uint32_t, uint8_t> MakePalette(
     for (const auto& frame : frames) for (auto c : frame) ++histogram[c];
     std::vector<Sample> samples;
     for (const auto& item : histogram) samples.push_back({item.first, item.second});
-    std::sort(samples.begin(), samples.end(), [](const Sample& a, const Sample& b) { return a.count > b.count; });
+    // The transparency key (above 0xFFFFFF) always gets its own entry.
+    std::sort(samples.begin(), samples.end(), [](const Sample& a, const Sample& b) {
+        if ((a.color > 0xFFFFFF) != (b.color > 0xFFFFFF)) return a.color > 0xFFFFFF;
+        return a.count > b.count;
+    });
     std::map<uint32_t, uint8_t> lookup;
     const int reserved = std::min(8, int(samples.size()));
     for (int i = 0; i < reserved; ++i) {
@@ -78,6 +83,7 @@ inline std::map<uint32_t, uint8_t> MakePalette(
     for (const auto& s : samples) {
         unsigned best = ~0u; uint8_t index = 0;
         for (size_t i = 0; i < palette.size(); ++i) {
+            if (palette[i] > 0xFFFFFF) continue;   // transparency key, never a match
             const int r = int(s.color >> 16) - int(palette[i] >> 16);
             const int g = int((s.color >> 8) & 255) - int((palette[i] >> 8) & 255);
             const int b = int(s.color & 255) - int(palette[i] & 255);

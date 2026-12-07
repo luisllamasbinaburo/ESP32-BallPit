@@ -52,6 +52,15 @@ int main() {
     meanY = 0;
     for (int i = 0; i < a.count(); ++i) meanY += a.particle(i).y / a.count();
     require(meanY < 80, "inverted gravity moves liquid to ceiling");
+    // Reset drops the block from the side opposite to gravity.
+    a.reset(1);
+    float startY = 0;
+    for (int i = 0; i < a.count(); ++i) startY += a.particle(i).y / a.count();
+    require(startY < 60, "reset drops from the top");
+    a.reset(-1);
+    startY = 0;
+    for (int i = 0; i < a.count(); ++i) startY += a.particle(i).y / a.count();
+    require(startY > 180, "reset with inverted gravity drops from the bottom");
     a.begin(135, 240, 1);
     a.impulse(-300, -100);
     bool bounced = false;
@@ -64,5 +73,5 @@ int main() {
     a.begin(432, 432, 640);
     for (int i = 0; i < 100; ++i) { a.update(1.0f / 60, 2, -2); valid(a); }
     a.begin(80, 160); valid(a);
-    std::puts("PASS: 60-second shake, bounds, energy, gravity reversal, wall bounce, timing, stalls, grid and capacity.");
+    std::puts("PASS: 60-second shake, bounds, energy, gravity reversal, reset drop, wall bounce, timing, stalls, grid and capacity.");
 }

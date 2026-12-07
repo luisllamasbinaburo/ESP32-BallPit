@@ -1,4 +1,6 @@
 // Copyright (c) 2026 Luis Llamas. SPDX-License-Identifier: AGPL-3.0-or-later
+// PC simulator: runs the real sketch against a fake M5Unified, then records the
+// README images or opens an interactive window (Windows).
 #ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -6,7 +8,7 @@
 #endif
 #include "Arduino.h"
 #include "M5Unified.h"
-#include "../../LiquidsBalls/LiquidsBalls.ino"
+#include "../../LiquidBalls/LiquidBalls.ino"
 #include "GifWriter.h"
 #include "PngWriter.h"
 #include "Palette.h"
@@ -17,8 +19,15 @@
 #include <vector>
 
 namespace {
-constexpr int ImageW = 163, ImageH = 310;
-constexpr int ScreenX = 14, ScreenY = 19;
+// ---------------------------------------------------------------- device frame
+constexpr int ScreenW = SimDisplay::PANEL_W, ScreenH = SimDisplay::PANEL_H;
+constexpr int Nub = 3;                                  // side buttons stick out
+constexpr int BodyX = Nub, BodyW = ScreenW + 28, BodyH = ScreenH + 70;
+constexpr int ImageW = BodyW + 2 * Nub, ImageH = BodyH;
+constexpr int ScreenX = BodyX + 14, ScreenY = 19;
+constexpr uint32_t BodyColor = 0xFF6A13, BodyEdge = 0xB94409, BodyLight = 0xFF8A3D;
+constexpr uint32_t BezelColor = 0x080C12, ButtonColor = 0x252A30, ButtonLit = 0x5A6470;
+
 uint32_t rgb(uint16_t c) {
     return ((c >> 11) * 255 / 31 << 16) | (((c >> 5) & 63) * 255 / 63 << 8) | ((c & 31) * 255 / 31);
 }
@@ -28,70 +37,148 @@ bool rounded(int x, int y, int left, int top, int w, int h, int r) {
     const int dy = y - std::max(top + r, std::min(top + h - r - 1, y));
     return dx * dx + dy * dy <= r * r;
 }
-std::vector<uint32_t> compose() {
-    std::vector<uint32_t> image(ImageW * ImageH, 0x0d1117);
+
+// The screen inside a StickC Plus shaped body (no logos): front button A under
+// the screen, button B on the right side, power on the left. Pressed buttons
+// light up so the GIF shows what changed the palette.
+std::vector<uint32_t> compose(bool pressedA = false, bool pressedB = false) {
+    std::vector<uint32_t> image(ImageW * ImageH, TRANSPARENT_KEY);
     for (int y = 0; y < ImageH; ++y) for (int x = 0; x < ImageW; ++x) {
-        uint32_t c = 0x0d1117;
-        if (rounded(x, y, 0, 0, ImageW, ImageH, 18)) c = 0xb94409;
-        if (rounded(x, y, 2, 2, ImageW - 4, ImageH - 4, 16)) c = 0xff6a13;
-        if (rounded(x, y, 9, 14, 145, 250, 6)) c = 0x080c12;
-        if (rounded(x, y, 57, 280, 49, 16, 5)) c = 0x252a30;
+        uint32_t c = TRANSPARENT_KEY;
+        if (rounded(x, y, 0, 52, Nub + 2, 34, 1)) c = BodyEdge;                                   // power
+        if (rounded(x, y, ImageW - Nub - 2, 60, Nub + 2, 40, 1)) c = pressedB ? ButtonLit : BodyEdge;  // B
+        if (rounded(x, y, BodyX, 0, BodyW, BodyH, 18)) c = BodyEdge;
+        if (rounded(x, y, BodyX + 2, 2, BodyW - 4, BodyH - 4, 16)) c = BodyColor;
+        if (rounded(x, y, BodyX + 3, 3, 4, BodyH - 40, 2)) c = BodyLight;                        // left sheen
+        if (rounded(x, y, BodyX + 9, 14, ScreenW + 10, ScreenH + 10, 6)) c = BezelColor;
+        if (rounded(x, y, BodyX + (BodyW - 49) / 2, ScreenY + ScreenH + 21, 49, 16, 5))
+            c = pressedA ? ButtonLit : ButtonColor;
         image[y * ImageW + x] = c;
     }
-    for (int y = 0; y < 240; ++y) for (int x = 0; x < 135; ++x)
+    for (int y = 0; y < ScreenH; ++y) for (int x = 0; x < ScreenW; ++x)
         image[(y + ScreenY) * ImageW + x + ScreenX] = rgb(M5.Display.readPixel(x, y));
     return image;
 }
+// The bare screen, for the render-layer breakdown.
+std::vector<uint32_t> screen() {
+    std::vector<uint32_t> image(ScreenW * ScreenH);
+    for (int y = 0; y < ScreenH; ++y) for (int x = 0; x < ScreenW; ++x)
+        image[y * ScreenW + x] = rgb(M5.Display.readPixel(x, y));
+    return image;
+}
+std::vector<uint32_t> sideBySide(const std::vector<std::vector<uint32_t>>& images, int w, int h, int gap, int& outW) {
+    const int n = int(images.size());
+    outW = n * w + (n - 1) * gap;
+    std::vector<uint32_t> out(size_t(outW) * h, TRANSPARENT_KEY);
+    for (int i = 0; i < n; ++i)
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+            out[size_t(y) * outW + i * (w + gap) + x] = images[i][size_t(y) * w + x];
+    return out;
+}
 
-// Repeated tilt cycle, then an inversion and a short shake. No animation paths
-// are assigned to particles: all motion comes from the actual firmware loop.
-void scriptedInput(float t) {
-    float angle = 0.95f * std::sin(t * 1.65f);
-    if (t > 2.8f && t < 4.8f) angle = 1.7f + 1.15f * std::sin((t - 2.8f) * 2.4f);
-    if (t >= 4.8f) angle = 1.3f * std::sin(t * 2.8f);
+// ---------------------------------------------------------------- recording
+void setGravity(float angle) {
+    // angle 0: device upright; positive values roll it clockwise.
     M5.Imu.ax = -std::sin(angle);
     M5.Imu.ay = std::cos(angle);
     M5.Imu.az = 0;
 }
+// Gravity script for the demo, in seconds. All motion comes from the real
+// firmware loop; nothing is keyframed on the particles.
+float scriptedAngle(float t) {
+    if (t < 1.8f) return 0;                                                  // drop and title
+    if (t < 3.4f) return 0.95f * std::sin((t - 1.8f) * 3.9f);                // slosh
+    if (t < 5.4f) return 2.9f * std::sin(std::min(1.0f, (t - 3.4f) / 0.9f) * 1.5708f)
+                       * (t < 4.5f ? 1.0f : std::max(0.0f, 1 - (t - 4.5f) / 0.9f));   // turn over and back
+    return 0.75f * std::sin((t - 5.4f) * 4.6f) * std::max(0.25f, 1 - (t - 5.4f) / 4.0f); // shake
+}
+// One firmware frame of `ms` milliseconds with optional button presses.
+void tick(uint32_t ms, bool pressA = false, bool pressB = false) {
+    M5.BtnA.pending = pressA; M5.BtnB.pending = pressB;
+    SimAdvance(ms);
+    loop();
+}
+void settle(int frames) { for (int i = 0; i < frames; ++i) tick(17); }
+
 int record(const std::string& output) {
     std::filesystem::create_directories(output);
     setup();
-    // Let the initial bed settle before recording.
-    for (int i = 0; i < 80; ++i) { M5.Imu.ay = 1; SimAdvance(17); loop(); }
+
+    // --- demo.gif: title and drop, slosh, turn over, palette changes, shake.
+    constexpr float PressTimes[] = {3.4f, 5.4f, 6.9f};
+    constexpr int TickMs = 17, Stride = 3, Ticks = 470;
     std::vector<std::vector<uint32_t>> frames;
-    double physicsMs = 0, maxMs = 0;
+    double loopMs = 0, maxMs = 0;
     uint64_t checks = 0;
-    constexpr int ticks = 360;
-    for (int tick = 0; tick < ticks; ++tick) {
-        scriptedInput(tick / 60.0f);
-        SimAdvance(17);
-        auto before = std::chrono::steady_clock::now();
-        loop();
+    int litA = 0;
+    for (int i = 0; i < Ticks; ++i) {
+        const float t = i * TickMs / 1000.0f;
+        bool press = false;
+        for (float when : PressTimes) press |= t <= when && when < t + TickMs / 1000.0f;
+        if (press) litA = 12;
+        setGravity(scriptedAngle(t));
+        const auto before = std::chrono::steady_clock::now();
+        tick(TickMs, press);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count();
-        physicsMs += ms; maxMs = std::max(maxMs, ms); checks += liquid.candidateChecks();
-        if (tick % 5 == 0 || tick % 5 == 2) frames.push_back(compose());
-        if (tick == 75) WritePng(output + "/wave.png", compose(), ImageW, ImageH);
-        if (tick == 225) WritePng(output + "/splash.png", compose(), ImageW, ImageH);
+        loopMs += ms; maxMs = std::max(maxMs, ms); checks += liquid.candidateChecks();
+        if (i % Stride == 0) frames.push_back(compose(litA > 0));
+        if (litA > 0) --litA;
     }
     std::vector<uint32_t> colors;
     const auto indices = MakePalette(frames, colors);
     GifWriter gif;
-    if (!gif.Open((output + "/demo.gif").c_str(), ImageW, ImageH, 2, colors)) return 1;
+    if (!gif.Open((output + "/demo.gif").c_str(), ImageW, ImageH, 1, colors)) return 1;
+    gif.SetTransparent(indices.at(TRANSPARENT_KEY));
     std::vector<uint8_t> pixels(ImageW * ImageH);
-    for (size_t i = 0; i < frames.size(); ++i) {
-        for (size_t p = 0; p < pixels.size(); ++p) pixels[p] = indices.at(frames[i][p]);
-        // 24 fps: six frames take 25 centiseconds.
-        gif.AddFrame(pixels, i % 6 == 5 ? 5 : 4);
+    for (const auto& frame : frames) {
+        for (size_t p = 0; p < pixels.size(); ++p) pixels[p] = indices.at(frame[p]);
+        gif.AddFrame(pixels, (TickMs * Stride + 5) / 10);
     }
     gif.Close();
     std::printf("Recorded %zu frames, %zu colors, %d particles.\n", frames.size(), colors.size(), liquid.count());
     std::printf("PC sketch loop: mean %.3f ms, max %.3f ms; %.0f candidate checks/frame (not ESP32 timings).\n",
-                physicsMs / ticks, maxMs, double(checks) / ticks);
+                loopMs / Ticks, maxMs, double(checks) / Ticks);
+
+    // --- palettes.png: one liquid state in all four palettes.
+    while (view.palette() != 0) view.nextPalette();
+    liquid.reset();
+    setGravity(0); settle(150);
+    setGravity(0.9f); settle(26);
+    std::vector<std::vector<uint32_t>> shots;
+    for (int p = 0; p < LiquidView::Palettes; ++p) {
+        view.draw(canvas, liquid, 5.0f, smoothX, smoothY);   // long step: finish sweep, hide label
+        canvas.pushSprite(0, 0);
+        shots.push_back(compose());
+        view.nextPalette();
+    }
+    int w = 0;
+    auto strip = sideBySide(shots, ImageW, ImageH, 10, w);
+    WritePng(output + "/palettes.png", strip, w, ImageH);
+
+    // --- layers.png: the renderer built up one layer at a time.
+    while (view.palette() != 0) view.nextPalette();
+    const uint8_t steps[] = {
+        LiquidView::Beads,
+        LiquidView::Beads | LiquidView::Shadows,
+        LiquidView::Beads | LiquidView::Shadows | LiquidView::Body,
+        LiquidView::Beads | LiquidView::Shadows | LiquidView::Body | LiquidView::Background,
+    };
+    shots.clear();
+    for (uint8_t layers : steps) {
+        view.layers = layers;
+        view.draw(canvas, liquid, 5.0f, smoothX, smoothY);
+        canvas.pushSprite(0, 0);
+        shots.push_back(screen());
+    }
+    view.layers = LiquidView::AllLayers;
+    strip = sideBySide(shots, ScreenW, ScreenH, 8, w);
+    WritePng(output + "/layers.png", strip, w, ScreenH);
     return 0;
 }
 
 #ifdef _WIN32
-bool running = true, dragging = false;
+// ---------------------------------------------------------------- interactive
+bool running = true, dragging = false, keyA = false, keyB = false;
 int mouseX = 0, mouseY = 0;
 LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
@@ -103,8 +190,8 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         mouseX = int(short(LOWORD(lParam))); mouseY = int(short(HIWORD(lParam))); return 0;
     case WM_KEYDOWN:
         if (wParam == VK_ESCAPE) DestroyWindow(window);
-        if (wParam == 'A' || wParam == VK_SPACE) currentPalette = (currentPalette + 1) % 3;
-        if (wParam == 'R' || wParam == 'B') liquid.reset();
+        if (wParam == 'A' || wParam == VK_SPACE) keyA = true;
+        if (wParam == 'R' || wParam == 'B') keyB = true;
         return 0;
     }
     return DefWindowProc(window, message, wParam, lParam);
@@ -128,7 +215,7 @@ int interactive(bool smokeTest = false) {
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bmi.bmiHeader.biWidth = ImageW; bmi.bmiHeader.biHeight = -ImageH;
     bmi.bmiHeader.biPlanes = 1; bmi.bmiHeader.biBitCount = 32; bmi.bmiHeader.biCompression = BI_RGB;
-    int rendered = 0;
+    int rendered = 0, litA = 0, litB = 0;
     while (running) {
         MSG msg;
         while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessage(&msg); }
@@ -148,8 +235,15 @@ int interactive(bool smokeTest = false) {
         if (GetAsyncKeyState(VK_UP) & 0x8000) gy = -1.2f;
         if (GetAsyncKeyState(VK_DOWN) & 0x8000) gy = 1.2f;
         M5.Imu.ax = -gx; M5.Imu.ay = gy;
-        SimAdvance(uint32_t(ms)); loop();
-        const auto image = compose();
+        if (keyA) litA = 12;
+        if (keyB) litB = 12;
+        tick(uint32_t(ms), keyA, keyB);
+        keyA = keyB = false;
+        // Black behind the transparent corners.
+        auto image = compose(litA > 0, litB > 0);
+        for (auto& c : image) if (c == TRANSPARENT_KEY) c = 0x0d1117;
+        if (litA > 0) --litA;
+        if (litB > 0) --litB;
         HDC dc = GetDC(window);
         StretchDIBits(dc, 0, 0, client.right, client.bottom, 0, 0, ImageW, ImageH,
                      image.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);

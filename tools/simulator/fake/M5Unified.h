@@ -25,11 +25,11 @@ public:
 
 	void drawPixel(int32_t x, int32_t y, uint16_t c)
 	{
-		if (x >= 0 && y >= 0 && x < _w && y < _h) px[y * _w + x] = c;
+		if (x >= 0 && y >= 0 && x < _w && y < _h) px[y * _w + x] = Store(c);
 	}
-	uint16_t readPixel(int32_t x, int32_t y) const { return (x >= 0 && y >= 0 && x < _w && y < _h) ? px[y * _w + x] : 0; }
+	uint16_t readPixel(int32_t x, int32_t y) const { return (x >= 0 && y >= 0 && x < _w && y < _h) ? Store(px[y * _w + x]) : 0; }
 
-	void fillScreen(uint16_t c) { std::fill(px.begin(), px.end(), c); }
+	void fillScreen(uint16_t c) { std::fill(px.begin(), px.end(), Store(c)); }
 	void fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
 	{
 		for (int32_t j = y; j < y + h; j++)
@@ -108,6 +108,8 @@ public:
 
 protected:
 	int32_t _w = 0, _h = 0;
+	bool _swapped = false;   // 16-bit M5GFX sprites store big-endian RGB565
+	uint16_t Store(uint16_t c) const { return _swapped ? uint16_t((c >> 8) | (c << 8)) : c; }
 	int _textSize = 1;
 	uint16_t _textColor = 0xFFFF;
 	textdatum_t _datum = textdatum_t::top_left;
@@ -126,14 +128,15 @@ public:
 class M5Canvas : public SimGfx
 {
 public:
-	explicit M5Canvas(SimDisplay* parent) : _parent(parent) {}
+	explicit M5Canvas(SimDisplay* parent) : _parent(parent) { _swapped = true; }
+	void* getBuffer() { return px.empty() ? nullptr : px.data(); }
 	void setColorDepth(int) {}
 	void setPsram(bool) {}
 	void* createSprite(int32_t w, int32_t h) { Resize(w, h); return px.data(); }
 	void pushSprite(int32_t x, int32_t y)
 	{
 		for (int32_t j = 0; j < _h; j++)
-			for (int32_t i = 0; i < _w; i++) _parent->drawPixel(x + i, y + j, px[j * _w + i]);
+			for (int32_t i = 0; i < _w; i++) _parent->drawPixel(x + i, y + j, readPixel(i, j));
 	}
 
 private:
